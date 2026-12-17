@@ -1,0 +1,59 @@
+# Save this file as:  .github/workflows/weather-news.yml
+# Save main.py in the ROOT of the same repository.
+#
+# GitHub cron runs in UTC and can start a few minutes late. So each cron below
+# starts 15 minutes EARLY, and main.py waits and sends the mail at the exact
+# second listed in SEND_TIMES (Indian Standard Time, UTC+5:30).
+#
+#   Mail time (IST)   Cron start (IST)   Cron (UTC)
+#   06:30:00          06:15              45 0  * * *
+#   17:30:00          17:15              45 11 * * *
+#
+# To change a time: edit BOTH the cron line (start 15 min before, converted to
+# UTC) and the matching value in SEND_TIMES.
+
+name: Weather and News Mail
+
+on:
+  schedule:
+    - cron: "45 0 * * *"     # starts 06:15 IST, sends 06:30:00 IST
+    - cron: "45 11 * * *"    # starts 17:15 IST, sends 17:30:00 IST
+  workflow_dispatch:          # "Run workflow" button: runs now and sends at once
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weather-news-mail
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install timezone data
+        run: python -m pip install tzdata
+
+      - name: Fetch weather and news, then send mail
+        run: python main.py
+        env:
+          # Required repository secrets
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          # Optional secrets (defaults inside main.py are used when empty)
+          LATITUDE: ${{ secrets.LATITUDE }}
+          LONGITUDE: ${{ secrets.LONGITUDE }}
+          LOCATION_NAME: ${{ secrets.LOCATION_NAME }}
+          TIMEZONE: Asia/Kolkata
+          # Exact send times. Only used for scheduled runs; manual runs send at once.
+          SEND_TIMES: ${{ github.event_name == 'schedule' && '06:30:00,17:30:00' || '' }}
